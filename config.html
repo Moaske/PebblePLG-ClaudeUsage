@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Claude Usage settings</title>
+<style>
+:root { color-scheme:light dark; font:16px system-ui,sans-serif; --bg:#fff; --card:#f6f4f1; --ink:#242321; --muted:#696660; --line:#ddd9d2; --accent:#a64b2a; }
+* { box-sizing:border-box; } body { max-width:520px; margin:auto; padding:20px; background:var(--bg); color:var(--ink); }
+h1 { font-size:24px; margin:0 0 6px; } p { margin:6px 0 16px; line-height:1.45; } .hint { color:var(--muted); font-size:13px; line-height:1.45; }
+.card { padding:14px; border:1px solid var(--line); border-radius:16px; margin:16px 0; }
+.eyebrow { font-size:12px; font-weight:700; color:var(--muted); letter-spacing:.06em; text-transform:uppercase; margin-bottom:10px; }
+.limit { padding:10px 0; border-top:1px solid var(--line); } .limit:first-of-type { border-top:0; padding-top:0; }
+.row { display:flex; justify-content:space-between; font-weight:650; } .resets { color:var(--muted); font-size:13px; margin-top:2px; }
+.bar { height:8px; border-radius:4px; background:var(--card); margin-top:8px; overflow:hidden; } .bar span { display:block; height:100%; background:var(--accent); }
+button,select { font:inherit; } select { width:100%; min-height:44px; margin-top:8px; padding:8px 10px; border:1px solid var(--line); border-radius:10px; background:var(--bg); color:var(--ink); }
+button { cursor:pointer; min-height:44px; padding:10px 14px; border:1px solid var(--line); border-radius:10px; background:var(--bg); color:var(--ink); } button:disabled { opacity:.5; cursor:default; }
+.primary { width:100%; background:var(--accent); color:white; border-color:var(--accent); font-weight:650; margin-top:12px; } .quiet { border:0; color:var(--accent); background:transparent; padding:6px 0; min-height:0; }
+.orgs label { display:flex; gap:10px; align-items:center; padding:12px 0; border-top:1px solid var(--line); } .orgs label:first-child { border-top:0; }
+input[type=radio] { width:20px; height:20px; accent-color:var(--accent); margin:0; }
+details { margin:16px 0; } summary { cursor:pointer; color:var(--muted); min-height:36px; } #status { font-size:14px; color:var(--muted); margin:12px 0; } [hidden] { display:none!important; }
+#blocked { padding:12px 14px; border-radius:12px; margin:0 0 16px; background:#fdecc8; color:#5c3d00; font-size:14px; line-height:1.45; } #blocked strong { display:block; }
+@media(prefers-color-scheme:dark) { :root { --bg:#20201e; --card:#2b2a27; --ink:#f4f1ec; --muted:#bdb7af; --line:#49463f; --accent:#c76b46; } }
+</style>
+</head>
+<body>
+<p id="blocked" role="alert" hidden></p>
+<h1>Claude Usage</h1>
+<section id="signedOut">
+<p class="hint">See your Claude plan usage on your watch: the 5-hour session limit and the weekly limit, with their reset times. Works with paid Claude plans.</p>
+<button id="signin" class="primary">Connect Claude</button>
+</section>
+
+<section id="pickOrg" hidden>
+<p class="hint">Which organization holds your Claude plan? If you're not sure, pick one: you'll see its usage next, and you can switch under Account.</p>
+<div class="card orgs" id="orgChoices"></div>
+<button id="orgContinue" class="primary">Continue</button>
+<button id="orgDisconnect" class="quiet">Disconnect Claude</button>
+</section>
+
+<section id="usage" hidden>
+<div class="card">
+<div class="eyebrow">Your usage now</div>
+<div id="limits"></div>
+</div>
+<button id="refresh" class="quiet">Refresh</button>
+</section>
+<p id="status" role="status" aria-live="polite">Connecting…</p>
+<details id="account" hidden><summary>Account</summary>
+<select id="organization" aria-label="Organization"></select>
+<button id="disconnect" class="quiet">Disconnect Claude</button>
+</details>
+<p style="margin-top:24px;font-size:13px;opacity:.7"><em>This plugin uses an unofficial API to read your usage directly from claude.ai. Based on Core Devices' <a href="https://github.com/coredevices/pebble-apps/tree/main/claude" target="_blank" rel="noopener">Claude plugin</a>.</em></p>
+<script>
+// Settings pages can only load the plugin's own domains; links to anywhere else open in the browser.
+document.addEventListener('click', function (event) {
+  var link = event.target.closest && event.target.closest('a[target="_blank"]');
+  if (!link || !link.href || typeof Pebble.openUrl !== 'function') return;
+  event.preventDefault();
+  Pebble.openUrl(link.href).catch(function () {});
+});
+
+const $ = id => document.getElementById(id);
+const NAMES = { session: 'Current session (5 hours)', weekly: 'Weekly limit' };
+let busy = false, state = {configured:false}, usage = null;
+const say = text => { $('status').textContent = text; };
+async function send(message) {
+  const result = await Pebble.sendMessage('plugin', message);
+  if (result.error) throw new Error(result.error);
+  return result;
+}
+function when(sec) {
+  if (!sec) return '';
+  const d = new Date(sec * 1000), sameDay = d.toDateString() === new Date().toDateString();
+  return 'Resets ' + (sameDay ? 'today ' : d.toLocaleDateString(undefined, {weekday:'short', day:'numeric', month:'short'}) + ' ') +
+    d.toLocaleTimeString(undefined, {hour:'2-digit', minute:'2-digit'});
+}
+function render(next) {
+  if (next) state = next;
+  const orgless = state.configured && !state.organization;
+  $('signedOut').hidden = state.configured;
+  $('pickOrg').hidden = !orgless;
+  $('usage').hidden = !state.configured || orgless;
+  $('account').hidden = !state.configured || orgless;
+  if (!state.configured) return;
+  $('orgChoices').replaceChildren(...state.organizations.map(org => {
+    const l = document.createElement('label'), r = document.createElement('input');
+    r.type = 'radio'; r.name = 'org'; r.value = org.id; l.append(r, org.name); return l;
+  }));
+  $('organization').replaceChildren(...state.organizations.map(o => new Option(o.name, o.id)));
+  $('organization').value = state.organization || '';
+  const names = usage ? Object.keys(NAMES).filter(n => usage[n]) : [];
+  $('limits').replaceChildren(...(names.length ? names.map(n => {
+    const box = document.createElement('div'), row = document.createElement('div'), label = document.createElement('span'),
+      value = document.createElement('span'), resets = document.createElement('div'), bar = document.createElement('div'), fill = document.createElement('span');
+    box.className = 'limit'; row.className = 'row'; resets.className = 'resets'; bar.className = 'bar';
+    label.textContent = NAMES[n]; value.textContent = usage[n].text; resets.textContent = when(usage[n].resets);
+    fill.style.width = Math.min(100, parseFloat(usage[n].text) || 0) + '%';
+    row.append(label, value); bar.append(fill); box.append(row, resets, bar); return box;
+  }) : [Object.assign(document.createElement('p'), {className:'hint', textContent: usage ? 'No plan limits found for this organization. Try the other one under Account.' : '…'})]));
+}
+async function run(fn) {
+  if (busy) return;
+  busy = true;
+  document.querySelectorAll('button,select,input').forEach(el => { el.disabled = true; });
+  try { await fn(); } catch (e) { say(e.message || 'Could not connect to Claude.'); }
+  finally { busy = false; document.querySelectorAll('button,select,input').forEach(el => { el.disabled = false; }); render(); }
+}
+async function loadUsage() {
+  if (!state.organization) return;
+  say('Loading usage…');
+  try { usage = (await send({type:'usage'})).usage; say(''); }
+  catch (e) { usage = {}; throw e; }
+}
+$('signin').onclick = () => run(async () => {
+  if (!Pebble.webSignIn) throw new Error('Claude sign-in requires a newer Pebble app.');
+  say('Opening Claude sign-in…');
+  const cookies = await Pebble.webSignIn({url:'https://claude.ai/login',cookies:['sessionKey'],domain:'claude.ai'});
+  if (!cookies) { say('Sign-in cancelled.'); return; }
+  usage = null;
+  render(await send({type:'connect',session_key:cookies.sessionKey}));
+  say(''); await loadUsage();
+});
+async function chooseOrg(id) {
+  usage = null;
+  render(await send({type:'organization',id})); await loadUsage();
+}
+$('orgContinue').onclick = () => run(async () => {
+  const picked = document.querySelector('input[name=org]:checked');
+  if (!picked) throw new Error('Choose an organization.');
+  await chooseOrg(picked.value);
+});
+$('organization').onchange = () => run(() => chooseOrg($('organization').value));
+$('refresh').onclick = () => run(loadUsage);
+$('orgDisconnect').onclick = $('disconnect').onclick = () => run(async () => {
+  usage = null; render(await send({type:'disconnect'})); say('Disconnected.');
+});
+function showBlocked({ host, sure }) {
+  const banner = $('blocked'), title = document.createElement('strong');
+  title.textContent = "Claude Usage doesn't have permission to connect to " + host + '.';
+  banner.replaceChildren(title, 'Go back to Claude Usage\'s page and turn on "Connect to ' + host + '" under Permissions.' + (sure ? '' : " If it's already on, check your internet connection."));
+  banner.hidden = false;
+}
+Pebble.addEventListener('ready', event => {
+  if (event.target !== 'plugin') return;
+  Pebble.sendMessage('plugin', {type:'reach'}).then(r => { if (r && r.blocked) showBlocked(r.blocked); }).catch(() => {});
+  run(async () => { render(await send({type:'status'})); say(''); await loadUsage(); });
+});
+</script>
+</body>
+</html>

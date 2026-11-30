@@ -1,0 +1,58 @@
+{
+    "author": "moaskefoto@gmail.com",
+    "dependencies": {},
+    "keywords": [],
+    "name": "claude-usage",
+    "pebble": {
+        "configPage": "config.html",
+        "displayName": "Claude Usage",
+        "enableMultiJS": true,
+        "manifestVersion": 2,
+        "messageKeys": [],
+        "plugin": {
+            "description": "See the usage of any paid Claude plan through claude.ai's web API: the 5-hour session limit and the weekly limit, each as a percentage with its reset time. claude/usage carries session, session_resets, session_severity, weekly, weekly_resets and weekly_severity. Sign in in settings.",
+            "script": "plugin.js",
+            "sources": [
+                {
+                    "callerPermissions": [],
+                    "category": "claude",
+                    "items": [
+                        "usage"
+                    ],
+                    "properties": {
+                        "session": [
+                            "numericValue",
+                            "shortText"
+                        ],
+                        "session_resets": [
+                            "timestamp"
+                        ],
+                        "session_severity": [
+                            "shortText"
+                        ],
+                        "weekly": [
+                            "numericValue",
+                            "shortText"
+                        ],
+                        "weekly_resets": [
+                            "timestamp"
+                        ],
+                        "weekly_severity": [
+                            "shortText"
+                        ]
+                    },
+                    "suggestedRefreshIntervalSec": 300,
+                    "supportsMultiple": false
+                }
+            ]
+        },
+        "projectType": "plugin",
+        "resources": {
+            "media": []
+        },
+        "sdkVersion": "3",
+        "usesPermissions": [],
+        "uuid": "2482d1ee-9497-4aa2-b403-2064f76f1025"
+    },
+    "version": "1.0.0"
+}
