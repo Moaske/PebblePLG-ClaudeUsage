@@ -4,7 +4,7 @@
 A plugin with no C code is a zip of appinfo.json (made from package.json's "pebble" block) plus the
 plugin script and the settings page. CloudPebble simplifies the claude.ai permission in package.json,
 so this script always puts the full one back (see REQUIRED below). web_sign_in is removed: the Pebble
-app only allows it for Core Devices' own plugins, so this plugin takes a pasted sessionKey instead.
+app only allows it for its makers' own plugins, so this plugin takes a pasted sessionKey instead.
 
     python3 build-pbw.py      ->  build/claude-usage.pbw
 """
