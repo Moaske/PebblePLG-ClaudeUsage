@@ -12,7 +12,10 @@ h1 { font-size:24px; margin:0 0 6px; } p { margin:6px 0 16px; line-height:1.45; 
 .limit { padding:10px 0; border-top:1px solid var(--line); } .limit:first-of-type { border-top:0; padding-top:0; }
 .row { display:flex; justify-content:space-between; font-weight:650; } .resets { color:var(--muted); font-size:13px; margin-top:2px; }
 .bar { height:8px; border-radius:4px; background:var(--card); margin-top:8px; overflow:hidden; } .bar span { display:block; height:100%; background:var(--accent); }
-button,select { font:inherit; } select { width:100%; min-height:44px; margin-top:8px; padding:8px 10px; border:1px solid var(--line); border-radius:10px; background:var(--bg); color:var(--ink); }
+button,select,textarea { font:inherit; } textarea { width:100%; min-height:88px; margin-top:8px; padding:8px 10px; border:1px solid var(--line); border-radius:10px; background:var(--bg); color:var(--ink); font:13px ui-monospace,monospace; word-break:break-all; }
+ol { margin:6px 0 0; padding-left:20px; } li { margin:4px 0; line-height:1.45; } code { font-size:13px; background:var(--card); padding:1px 4px; border-radius:4px; }
+.warn { padding:10px 12px; border-radius:10px; background:var(--card); font-size:13px; line-height:1.45; color:var(--muted); }
+select { width:100%; min-height:44px; margin-top:8px; padding:8px 10px; border:1px solid var(--line); border-radius:10px; background:var(--bg); color:var(--ink); }
 button { cursor:pointer; min-height:44px; padding:10px 14px; border:1px solid var(--line); border-radius:10px; background:var(--bg); color:var(--ink); } button:disabled { opacity:.5; cursor:default; }
 .primary { width:100%; background:var(--accent); color:white; border-color:var(--accent); font-weight:650; margin-top:12px; } .quiet { border:0; color:var(--accent); background:transparent; padding:6px 0; min-height:0; }
 .orgs label { display:flex; gap:10px; align-items:center; padding:12px 0; border-top:1px solid var(--line); } .orgs label:first-child { border-top:0; }
@@ -27,7 +30,18 @@ details { margin:16px 0; } summary { cursor:pointer; color:var(--muted); min-hei
 <h1>Claude Usage</h1>
 <section id="signedOut">
 <p class="hint">See your Claude plan usage on your watch: the 5-hour session limit and the weekly limit, with their reset times. Works with paid Claude plans.</p>
-<button id="signin" class="primary">Connect Claude</button>
+<div class="card">
+<div class="eyebrow">Connect with your sessionKey</div>
+<ol class="hint">
+<li>On a computer, sign in at <code>claude.ai</code> in Chrome, Edge or Firefox.</li>
+<li>Press <b>F12</b> and open <b>Application</b> (Firefox: <b>Storage</b>) → <b>Cookies</b> → <code>https://claude.ai</code>.</li>
+<li>Click <code>sessionKey</code> and copy its whole <b>Value</b> (it starts with <code>sk-ant-</code>).</li>
+<li>Get it to your phone (for example through your password manager) and paste it below.</li>
+</ol>
+<textarea id="sessionKey" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="sk-ant-…" aria-label="sessionKey"></textarea>
+<button id="connect" class="primary">Connect</button>
+</div>
+<p class="warn">Your sessionKey gives full access to your Claude account. It's stored encrypted on this phone and only sent to claude.ai, to read your usage. Signing out of claude.ai in that browser makes it stop working; then paste a new one.</p>
 </section>
 
 <section id="pickOrg" hidden>
@@ -47,6 +61,10 @@ details { margin:16px 0; } summary { cursor:pointer; color:var(--muted); min-hei
 <p id="status" role="status" aria-live="polite">Connecting…</p>
 <details id="account" hidden><summary>Account</summary>
 <select id="organization" aria-label="Organization"></select>
+<details id="replaceKey"><summary>Paste a new sessionKey</summary>
+<textarea id="newSessionKey" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="sk-ant-…" aria-label="New sessionKey"></textarea>
+<button id="replace" class="primary">Save new sessionKey</button>
+</details>
 <button id="disconnect" class="quiet">Disconnect Claude</button>
 </details>
 <p style="margin-top:24px;font-size:13px;opacity:.7"><em>This plugin uses an unofficial API to read your usage directly from claude.ai. Based on Core Devices' <a href="https://github.com/coredevices/pebble-apps/tree/main/claude" target="_blank" rel="noopener">Claude plugin</a>.</em></p>
@@ -111,15 +129,17 @@ async function loadUsage() {
   try { usage = (await send({type:'usage'})).usage; say(''); }
   catch (e) { usage = {}; throw e; }
 }
-$('signin').onclick = () => run(async () => {
-  if (!Pebble.webSignIn) throw new Error('Claude sign-in requires a newer Pebble app.');
-  say('Opening Claude sign-in…');
-  const cookies = await Pebble.webSignIn({url:'https://claude.ai/login',cookies:['sessionKey'],domain:'claude.ai'});
-  if (!cookies) { say('Sign-in cancelled.'); return; }
+async function connect(field) {
+  const key = $(field).value.trim();
+  if (!key) throw new Error('Paste your sessionKey first.');
+  say('Checking your sessionKey…');
   usage = null;
-  render(await send({type:'connect',session_key:cookies.sessionKey}));
+  render(await send({type:'connect',session_key:key}));
+  $(field).value = '';
   say(''); await loadUsage();
-});
+}
+$('connect').onclick = () => run(() => connect('sessionKey'));
+$('replace').onclick = () => run(async () => { await connect('newSessionKey'); $('replaceKey').open = false; say('Saved.'); });
 async function chooseOrg(id) {
   usage = null;
   render(await send({type:'organization',id})); await loadUsage();
