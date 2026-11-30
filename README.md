@@ -2,16 +2,21 @@
 
 See the usage of your paid Claude plan on your Pebble: the 5-hour **session** limit and the **weekly** limit, each as a percentage with its reset time. These are the same numbers as on claude.ai under Settings → Usage.
 
-> **Based on Core Devices' [Claude plugin](https://github.com/coredevices/pebble-apps/tree/main/claude).** The sign-in, organization choice and request handling come from their code; messaging is removed and a usage source is added. Not affiliated with Anthropic or Core Devices.
+> **Based on Core Devices' [Claude plugin](https://github.com/coredevices/pebble-apps/tree/main/claude).** The organization choice and request handling come from their code; messaging is removed and a usage source is added. Not affiliated with Anthropic or Core Devices.
 
 *Uses claude.ai's private, cookie-authenticated web API, not the Anthropic API. It can change or stop working without notice.*
 
 ## Setup
 
-1. Open Claude Usage settings and tap **Connect Claude**, then sign in.
-2. With more than one organization, pick the one that holds your Claude plan. The settings page shows its usage right away; if it finds no limits, switch organization under **Account**.
+The Pebble app only allows its built-in web sign-in for Core Devices' own plugins, so Claude Usage asks you to paste your claude.ai `sessionKey` cookie instead:
 
-Sign-in uses `Pebble.webSignIn` to capture claude.ai's `sessionKey` cookie and stores it in `Pebble.secureStorage`. This grants account access, so the plugin only ever sends GET requests: your organizations and your usage. **Disconnect** removes the saved sign-in; it does not sign you out of claude.ai in your browser.
+1. On a computer, sign in at claude.ai in Chrome, Edge or Firefox.
+2. Press **F12** and open **Application** (Firefox: **Storage**) → **Cookies** → `https://claude.ai`.
+3. Click `sessionKey` and copy its whole **Value** (it starts with `sk-ant-`).
+4. Open Claude Usage settings on your phone, paste it and tap **Connect**.
+5. With more than one organization, pick the one that holds your Claude plan. The settings page shows its usage right away; if it finds no limits, switch organization under **Account**.
+
+**What you're handing over:** the `sessionKey` gives full access to your Claude account. Claude Usage stores it in `Pebble.secureStorage` (encrypted by the phone) and only ever sends it to claude.ai, in GET requests for your organizations and your usage. Signing out of claude.ai in that browser, or the cookie expiring, makes it stop working: paste a new one under **Account → Paste a new sessionKey**. **Disconnect** removes the saved key from the phone; it does not sign you out of claude.ai.
 
 ## Source
 
@@ -30,7 +35,7 @@ One instance (`claude`), refreshed every 5 minutes. A limit your plan doesn't ha
 
 ```js
 Pebble.subscribeToSource({
-  plugin: 'ba067ec7-c9a2-4174-b226-c154ad2aabe2',
+  plugin: '2482d1ee-9497-4aa2-b403-2064f76f1025',
   category: 'claude',
   item: 'usage',
   properties: ['session', 'session_resets', 'weekly', 'weekly_resets'],
@@ -43,7 +48,7 @@ Pebble.subscribeToSource({
 });
 ```
 
-Errors you can get: `AUTH_REQUIRED` (not signed in, or the sign-in expired), `INVALID_ARGS` (no organization chosen), `RATE_LIMITED`, `PERMISSION_DENIED` and `PLUGIN_UNAVAILABLE`.
+Errors you can get: `AUTH_REQUIRED` (no sessionKey pasted yet, or it expired), `INVALID_ARGS` (no organization chosen), `RATE_LIMITED`, `PERMISSION_DENIED` and `PLUGIN_UNAVAILABLE`.
 
 ## Endpoint
 
