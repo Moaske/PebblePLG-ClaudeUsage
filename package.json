@@ -10,7 +10,7 @@
         "manifestVersion": 2,
         "messageKeys": [],
         "plugin": {
-            "description": "See the usage of any paid Claude plan through claude.ai's web API: the 5-hour session limit and the weekly limit, each as a percentage with its reset time. claude/usage carries session, session_resets, session_severity, weekly, weekly_resets and weekly_severity. Paste your claude.ai sessionKey in settings.",
+            "description": "Your Claude plan usage, read from claude.ai with a sessionKey you paste in settings (unofficial; can break if claude.ai changes). claude/usage carries session and weekly (0-100 %), session_resets and weekly_resets (timestamps), session_severity and weekly_severity (e.g. \"normal\"), and key_expires (when the pasted sessionKey runs out, if known).",
             "script": "plugin.js",
             "sources": [
                 {
@@ -39,6 +39,9 @@
                         ],
                         "weekly_severity": [
                             "shortText"
+                        ],
+                        "key_expires": [
+                            "timestamp"
                         ]
                     },
                     "suggestedRefreshIntervalSec": 300,
@@ -63,5 +66,5 @@
         ],
         "uuid": "2482d1ee-9497-4aa2-b403-2064f76f1025"
     },
-    "version": "1.1.0"
+    "version": "1.2.0"
 }
