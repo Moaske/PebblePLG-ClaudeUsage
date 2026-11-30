@@ -2,15 +2,17 @@
 """Build Claude Usage's .pbw from this repo, without the Pebble SDK.
 
 A plugin with no C code is a zip of appinfo.json (made from package.json's "pebble" block) plus the
-plugin script and the settings page. CloudPebble drops the web_sign_in capability and the claude.ai
-permission from package.json, so this script always puts them back (see REQUIRED below).
+plugin script and the settings page. CloudPebble simplifies the claude.ai permission in package.json,
+so this script always puts the full one back (see REQUIRED below). web_sign_in is removed: the Pebble
+app only allows it for Core Devices' own plugins, so this plugin takes a pasted sessionKey instead.
 
     python3 build-pbw.py      ->  build/claude-usage.pbw
 """
 import json, os, sys, zipfile
 
 # Always in the pbw, whatever CloudPebble left in package.json.
-REQUIRED_CAPABILITIES = ["web_sign_in"]
+REQUIRED_CAPABILITIES = []
+REMOVED_CAPABILITIES = ["web_sign_in"]
 REQUIRED_PERMISSIONS = [{
     "name": "Internet",
     "parameters": {"domains": ["claude.ai"]},
@@ -27,7 +29,7 @@ if not isinstance(pebble.get("plugin"), dict) or not pebble["plugin"].get("scrip
     sys.exit("package.json has no pebble.plugin with a script")
 
 info = dict(pebble)
-caps = list(info.get("capabilities") or [])
+caps = [c for c in (info.get("capabilities") or []) if c not in REMOVED_CAPABILITIES]
 for cap in REQUIRED_CAPABILITIES:
     if cap not in caps:
         caps.append(cap)
