@@ -1,5 +1,5 @@
 {
-    "author": "moaskefoto@gmail.com",
+    "author": "Moaske",
     "dependencies": {},
     "keywords": [],
     "name": "claude-usage",
@@ -51,7 +51,16 @@
             "media": []
         },
         "sdkVersion": "3",
-        "usesPermissions": [],
+        "usesPermissions": [
+            {
+                "name": "Internet",
+                "parameters": {
+                    "domains": [
+                        "claude.ai"
+                    ]
+                }
+            }
+        ],
         "uuid": "2482d1ee-9497-4aa2-b403-2064f76f1025"
     },
     "version": "1.0.0"
