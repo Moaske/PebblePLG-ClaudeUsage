@@ -1,22 +1,28 @@
 # Claude Usage
 
-See the usage of your paid Claude plan on your Pebble: the 5-hour **session** limit and the **weekly** limit, each as a percentage with its reset time. These are the same numbers as on claude.ai under Settings → Usage.
+Your Claude plan usage on your Pebble: the 5-hour **session** limit and the **weekly** limit, each as a percentage with its reset time. These are the same numbers claude.ai shows under Settings → Usage. For paid Claude plans.
 
-> **Based on Core Devices' [Claude plugin](https://github.com/coredevices/pebble-apps/tree/main/claude).** The organization choice and request handling come from their code; messaging is removed and a usage source is added. Not affiliated with Anthropic or Core Devices.
+> **Unofficial.** Not made by or affiliated with Anthropic. claude.ai has no public API for plan usage, so Claude Usage reads the same private page your browser uses. A change at claude.ai can stop it working until the plugin is updated.
 
-*Uses claude.ai's private, cookie-authenticated web API, not the Anthropic API. It can change or stop working without notice.*
+Thanks to Pebble and Core Devices for the inspiration: their [Claude plugin](https://github.com/coredevices/pebble-apps/tree/main/claude) showed the way.
 
 ## Setup
 
-The Pebble app only allows its built-in web sign-in for Core Devices' own plugins, so Claude Usage asks you to paste your claude.ai `sessionKey` cookie instead:
+The Pebble app only lets its makers' own plugins use web sign-in, so you copy your claude.ai sign-in cookie, the `sessionKey`, once from your browser:
 
 1. On a computer, sign in at claude.ai in Chrome, Edge or Firefox.
-2. Press **F12** and open **Application** (Firefox: **Storage**) → **Cookies** → `https://claude.ai`.
-3. Click `sessionKey` and copy its whole **Value** (it starts with `sk-ant-`).
-4. Open Claude Usage settings on your phone, paste it and tap **Connect**.
-5. With more than one organization, pick the one that holds your Claude plan. The settings page shows its usage right away; if it finds no limits, switch organization under **Account**.
+2. Press **F12**. Open **Application** (Firefox: **Storage**), then **Cookies** → `https://claude.ai`.
+3. Click the row named exactly `sessionKey`. Copy its whole value from the panel that opens (it starts with `sk-ant-`), and note its **Expires** date.
+4. Open Claude Usage settings on your phone, paste the key, fill in the expiry date and tap **Connect**. If you copy the whole row instead of just the value, the date is filled in for you.
+5. With more than one organization, pick the one that holds your Claude plan. The settings page shows its usage right away.
 
-**What you're handing over:** the `sessionKey` gives full access to your Claude account. Claude Usage stores it in `Pebble.secureStorage` (encrypted by the phone) and only ever sends it to claude.ai, in GET requests for your organizations and your usage. Signing out of claude.ai in that browser, or the cookie expiring, makes it stop working: paste a new one under **Account → Paste a new sessionKey**. **Disconnect** removes the saved key from the phone; it does not sign you out of claude.ai.
+### Your sessionKey is a key to your whole Claude account
+
+Anyone who has it can use your Claude account. Claude Usage keeps it in `Pebble.secureStorage` (encrypted by the phone), never shows it again, and only sends it to claude.ai, in GET requests for your organizations and your usage. Never paste it anywhere else. **Remove the key from this phone** in settings deletes it from the phone; to make the key itself useless, sign out of claude.ai in that browser.
+
+### The key expires
+
+A sessionKey lasts about four weeks. It also stops working when you sign out of claude.ai in that browser. Then your watch stops getting usage, and you repeat the steps above and paste a new key (settings → **Paste a new sessionKey**). The settings page shows the expiry date and warns you three days ahead; watchfaces can read it too (`key_expires`).
 
 ## Source
 
@@ -28,6 +34,7 @@ The Pebble app only allows its built-in web sign-in for Core Devices' own plugin
 | | `weekly` | `numericValue` (0–100, `%`), `shortText` | 8 / "8%" |
 | | `weekly_resets` | `timestamp` | when the weekly limit resets |
 | | `weekly_severity` | `shortText` | "normal" |
+| | `key_expires` | `timestamp` | when the pasted sessionKey runs out (only if known) |
 
 One instance (`claude`), refreshed every 5 minutes. A limit your plan doesn't have is left out (for example, plans without a 5-hour session limit have no `session` properties).
 
@@ -38,7 +45,7 @@ Pebble.subscribeToSource({
   plugin: '2482d1ee-9497-4aa2-b403-2064f76f1025',
   category: 'claude',
   item: 'usage',
-  properties: ['session', 'session_resets', 'weekly', 'weekly_resets'],
+  properties: ['session', 'session_resets', 'weekly', 'weekly_resets', 'key_expires'],
   onData: function (data) {
     var p = data.instances[0].properties;
     // p.session.numericValue.value -> 2, p.weekly.shortText.text -> "8%",
@@ -48,8 +55,21 @@ Pebble.subscribeToSource({
 });
 ```
 
-Errors you can get: `AUTH_REQUIRED` (no sessionKey pasted yet, or it expired), `INVALID_ARGS` (no organization chosen), `RATE_LIMITED`, `PERMISSION_DENIED` and `PLUGIN_UNAVAILABLE`.
+Errors you can get:
 
-## Endpoint
+| Code | Meaning |
+|---|---|
+| `AUTH_REQUIRED` | No key pasted yet, or it expired or was signed out: paste a new one |
+| `INVALID_ARGS` | No organization chosen yet |
+| `NOT_FOUND` | This organization has no plan usage: choose the other one |
+| `PERMISSION_DENIED` | claude.ai refused the request |
+| `RATE_LIMITED` | claude.ai is busy; tried again later |
+| `PLUGIN_UNAVAILABLE` | No connection, or claude.ai's page changed |
 
-`GET https://claude.ai/api/organizations/{org}/usage?via=plan`, the request claude.ai's Settings → Usage page makes. The plugin reads its `limits` list (`kind`, `percent`, `severity`, `resets_at`) and falls back to the `five_hour` / `seven_day` blocks when that list is missing. Seen November 27, 2026.
+## How it works
+
+`GET https://claude.ai/api/organizations/{org}/usage?via=plan`, the request claude.ai's Settings → Usage page makes, with the `sessionKey` cookie. The plugin reads its `limits` list (`kind`, `percent`, `severity`, `resets_at`) and falls back to the `five_hour` / `seven_day` blocks when that list is missing. Seen November 2026.
+
+## Building
+
+`build-pbw.py` makes `build/claude-usage.pbw` from this repo without the Pebble SDK; the GitHub Actions workflow runs it on every push and offers the pbw as an artifact.
