@@ -2,7 +2,9 @@
 // Claude Usage — your Claude plan usage (5-hour session and weekly limit) for watchfaces.
 //
 // Based on Core Devices' Claude plugin (github.com/coredevices/pebble-apps/tree/main/claude):
-// the sign-in, organization choice and request handling come from there; messaging is removed.
+// the organization choice and request handling come from there; messaging is removed.
+// The Pebble app only allows web sign-in for Core Devices' own plugins, so you paste your
+// claude.ai sessionKey cookie in the settings page instead.
 //
 // Uses claude.ai's private, cookie-authenticated web API (the same one Settings > Usage uses),
 // not the Anthropic API. It can change without notice.
@@ -28,6 +30,11 @@ function PluginError(code, message) {
 function invalid(message) { return PluginError('INVALID_ARGS', message); }
 function unavailable() {
   return PluginError('PLUGIN_UNAVAILABLE', 'Claude returned an unexpected response. Open claude.ai to check your sign-in.');
+}
+// Accepts the bare value, or "sessionKey=…" as copied from a cookie header, with stray quotes or spaces.
+function cleanCookie(value) {
+  if (typeof value !== 'string') return value;
+  return value.trim().replace(/^sessionKey\s*=\s*/i, '').replace(/^["']|["']$/g, '').replace(/;.*$/, '').trim();
 }
 function validCookie(value) {
   return typeof value === 'string' && value.length > 0 && value.length <= 16384 && !/[\s;\x00-\x1f\x7f]/.test(value);
@@ -74,7 +81,7 @@ function createService(storage, fetch, now) {
   function save(state) { return storage.setItem(KEY, JSON.stringify(state)); }
   async function required() {
     var state = await load();
-    if (!state) throw PluginError('AUTH_REQUIRED', 'Sign in with Claude in Claude Usage settings.');
+    if (!state) throw PluginError('AUTH_REQUIRED', 'Paste your claude.ai sessionKey in Claude Usage settings.');
     if (!UUID.test(state.org)) throw invalid('Choose an organization in Claude Usage settings.');
     return state;
   }
@@ -98,7 +105,7 @@ function createService(storage, fetch, now) {
       throw failure;
     }
     if (response.status < 200 || response.status >= 300) console.error('Claude GET ' + route + ': HTTP ' + response.status);
-    if (response.status === 401) throw PluginError('AUTH_REQUIRED', 'Claude sign-in expired. Sign in again in Claude Usage settings.');
+    if (response.status === 401) throw PluginError('AUTH_REQUIRED', 'Your claude.ai sessionKey expired or was signed out. Paste a new one in Claude Usage settings.');
     if (response.status === 403) throw PluginError('PERMISSION_DENIED', 'Claude blocked this request. Open claude.ai to check your sign-in or organization access.');
     if (response.status === 429) throw PluginError('RATE_LIMITED', 'Claude is rate limiting requests. Wait before trying again.');
     if (response.status === 404) throw PluginError('NOT_FOUND', 'Claude has no usage for this organization. Choose another one in settings.');
@@ -156,15 +163,19 @@ function createService(storage, fetch, now) {
     switch (message && message.type) {
       case 'status': return status(await load());
       case 'connect': {
-        if (!validCookie(message.session_key)) throw invalid('Claude sign-in did not return a valid session.');
-        var orgs = await organizations(message.session_key);
-        var state = { cookie: message.session_key, organizations: orgs, org: orgs.length === 1 ? orgs[0].id : null };
+        var cookie = cleanCookie(message.session_key);
+        if (!validCookie(cookie)) throw invalid('That doesn\'t look like a sessionKey. Copy the whole Value of the sessionKey cookie.');
+        var orgs = await organizations(cookie);
+        // Keep the chosen organization when a new sessionKey for the same account still has it.
+        var previous = await load();
+        var keep = previous && orgs.some(function (org) { return org.id === previous.org; }) ? previous.org : null;
+        var state = { cookie: cookie, organizations: orgs, org: keep || (orgs.length === 1 ? orgs[0].id : null) };
         await save(state);
         return status(state);
       }
       case 'organization': {
         var current = await load();
-        if (!current) throw PluginError('AUTH_REQUIRED', 'Sign in with Claude first.');
+        if (!current) throw PluginError('AUTH_REQUIRED', 'Paste your sessionKey first.');
         var list = await organizations(current.cookie);
         if (!list.some(function (org) { return org.id === message.id; })) throw invalid('Choose one of your Claude organizations.');
         current.org = message.id;
