@@ -1,169 +1,256 @@
-<!doctype html>
-<html lang="en">
+<!DOCTYPE html>
+<html>
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Claude Usage settings</title>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Claude Usage</title>
 <style>
-:root { color-scheme:light dark; font:16px system-ui,sans-serif; --bg:#fff; --card:#f6f4f1; --ink:#242321; --muted:#696660; --line:#ddd9d2; --accent:#a64b2a; }
-* { box-sizing:border-box; } body { max-width:520px; margin:auto; padding:20px; background:var(--bg); color:var(--ink); }
-h1 { font-size:24px; margin:0 0 6px; } p { margin:6px 0 16px; line-height:1.45; } .hint { color:var(--muted); font-size:13px; line-height:1.45; }
-.card { padding:14px; border:1px solid var(--line); border-radius:16px; margin:16px 0; }
-.eyebrow { font-size:12px; font-weight:700; color:var(--muted); letter-spacing:.06em; text-transform:uppercase; margin-bottom:10px; }
-.limit { padding:10px 0; border-top:1px solid var(--line); } .limit:first-of-type { border-top:0; padding-top:0; }
-.row { display:flex; justify-content:space-between; font-weight:650; } .resets { color:var(--muted); font-size:13px; margin-top:2px; }
-.bar { height:8px; border-radius:4px; background:var(--card); margin-top:8px; overflow:hidden; } .bar span { display:block; height:100%; background:var(--accent); }
-button,select,textarea { font:inherit; } textarea { width:100%; min-height:88px; margin-top:8px; padding:8px 10px; border:1px solid var(--line); border-radius:10px; background:var(--bg); color:var(--ink); font:13px ui-monospace,monospace; word-break:break-all; }
-ol { margin:6px 0 0; padding-left:20px; } li { margin:4px 0; line-height:1.45; } code { font-size:13px; background:var(--card); padding:1px 4px; border-radius:4px; }
-.warn { padding:10px 12px; border-radius:10px; background:var(--card); font-size:13px; line-height:1.45; color:var(--muted); }
-select { width:100%; min-height:44px; margin-top:8px; padding:8px 10px; border:1px solid var(--line); border-radius:10px; background:var(--bg); color:var(--ink); }
-button { cursor:pointer; min-height:44px; padding:10px 14px; border:1px solid var(--line); border-radius:10px; background:var(--bg); color:var(--ink); } button:disabled { opacity:.5; cursor:default; }
-.primary { width:100%; background:var(--accent); color:white; border-color:var(--accent); font-weight:650; margin-top:12px; } .quiet { border:0; color:var(--accent); background:transparent; padding:6px 0; min-height:0; }
-.orgs label { display:flex; gap:10px; align-items:center; padding:12px 0; border-top:1px solid var(--line); } .orgs label:first-child { border-top:0; }
-input[type=radio] { width:20px; height:20px; accent-color:var(--accent); margin:0; }
-details { margin:16px 0; } summary { cursor:pointer; color:var(--muted); min-height:36px; } #status { font-size:14px; color:var(--muted); margin:12px 0; } [hidden] { display:none!important; }
-#blocked { padding:12px 14px; border-radius:12px; margin:0 0 16px; background:#fdecc8; color:#5c3d00; font-size:14px; line-height:1.45; } #blocked strong { display:block; }
-@media(prefers-color-scheme:dark) { :root { --bg:#20201e; --card:#2b2a27; --ink:#f4f1ec; --muted:#bdb7af; --line:#49463f; --accent:#c76b46; } }
+  body { font-family: -apple-system, Roboto, sans-serif; margin: 0; padding: 16px; line-height: 1.45; color: #222; background: #fff; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  h2 { font-size: 16px; margin: 22px 0 6px; }
+  p, li { font-size: 15px; }
+  ol { padding-left: 22px; margin: 6px 0; }
+  li { margin: 4px 0; }
+  code { font-size: 13px; background: #f0f0f0; padding: 1px 4px; border-radius: 3px; }
+  .note { background: #fff4e0; border-left: 4px solid #f0a020; padding: 10px 12px; margin: 16px 0; font-size: 14px; }
+  .note.bad { background: #fde8e8; border-left-color: #d04040; }
+  .muted { color: #666; font-size: 13px; }
+  textarea, input, select { box-sizing: border-box; width: 100%; font-size: 15px; padding: 8px; margin: 6px 0; border: 1px solid #bbb; border-radius: 6px; background: #fff; color: #222; }
+  textarea { height: 90px; font-family: ui-monospace, monospace; font-size: 12px; word-break: break-all; }
+  button { width: 100%; font-size: 16px; padding: 11px; margin: 8px 0 0; border: 0; border-radius: 6px; background: #c15f3c; color: #fff; font-weight: 600; }
+  button.plain { background: transparent; color: #c15f3c; padding: 6px 0; font-weight: 500; }
+  button:disabled { opacity: .5; }
+  .limit { margin: 12px 0; }
+  .limit .top { display: flex; justify-content: space-between; font-weight: 600; }
+  .bar { height: 10px; background: #eee; border-radius: 5px; overflow: hidden; margin-top: 4px; }
+  .bar span { display: block; height: 100%; background: #c15f3c; }
+  #msg { min-height: 20px; font-size: 14px; color: #666; }
+  [hidden] { display: none !important; }
+  @media (prefers-color-scheme: dark) {
+    body { color: #eee; background: #111; }
+    code { background: #2a2a2a; }
+    .note { background: #3a2a10; }
+    .note.bad { background: #3a1616; }
+    .muted, #msg { color: #aaa; }
+    textarea, input, select { background: #1c1c1c; color: #eee; border-color: #444; }
+    .bar { background: #2a2a2a; }
+  }
 </style>
 </head>
 <body>
-<p id="blocked" role="alert" hidden></p>
-<h1>Claude Usage</h1>
-<section id="signedOut">
-<p class="hint">See your Claude plan usage on your watch: the 5-hour session limit and the weekly limit, with their reset times. Works with paid Claude plans.</p>
-<div class="card">
-<div class="eyebrow">Connect with your sessionKey</div>
-<ol class="hint">
-<li>On a computer, sign in at <code>claude.ai</code> in Chrome, Edge or Firefox.</li>
-<li>Press <b>F12</b> and open <b>Application</b> (Firefox: <b>Storage</b>) → <b>Cookies</b> → <code>https://claude.ai</code>.</li>
-<li>Click <code>sessionKey</code> and copy its whole <b>Value</b> (it starts with <code>sk-ant-</code>).</li>
-<li>Get it to your phone (for example through your password manager) and paste it below.</li>
-</ol>
-<textarea id="sessionKey" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="sk-ant-…" aria-label="sessionKey"></textarea>
-<button id="connect" class="primary">Connect</button>
-</div>
-<p class="warn">Your sessionKey gives full access to your Claude account. It's stored encrypted on this phone and only sent to claude.ai, to read your usage. Signing out of claude.ai in that browser makes it stop working; then paste a new one.</p>
-</section>
+  <h1>Claude Usage</h1>
+  <p>Your Claude plan usage for watchfaces: the 5-hour session limit and the weekly limit, with their reset times. For paid Claude plans.</p>
 
-<section id="pickOrg" hidden>
-<p class="hint">Which organization holds your Claude plan? If you're not sure, pick one: you'll see its usage next, and you can switch under Account.</p>
-<div class="card orgs" id="orgChoices"></div>
-<button id="orgContinue" class="primary">Continue</button>
-<button id="orgDisconnect" class="quiet">Disconnect Claude</button>
-</section>
+  <!-- Shown while there is no key, or when replacing it. -->
+  <section id="keyForm" hidden>
+    <h2>Connect with your sessionKey</h2>
+    <p>claude.ai has no sign-in for plugins like this, so you copy your sign-in cookie, the <code>sessionKey</code>, once from your browser:</p>
+    <ol>
+      <li>On a computer, sign in at <code>claude.ai</code> in Chrome, Edge or Firefox.</li>
+      <li>Press <strong>F12</strong>. Open <strong>Application</strong> (Firefox: <strong>Storage</strong>), then <strong>Cookies</strong> → <code>https://claude.ai</code>.</li>
+      <li>Click the row named exactly <code>sessionKey</code>. Copy its whole value from the panel that opens (it starts with <code>sk-ant-</code>), and note its <strong>Expires</strong> date.</li>
+      <li>Get it to your phone (for example with your password manager) and paste it here.</li>
+    </ol>
+    <textarea id="paste" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="sk-ant-…"></textarea>
+    <label class="muted" for="expiry">Expires (from the same row; filled in for you if you pasted the whole row)</label>
+    <input id="expiry" type="date">
+    <button id="save">Connect</button>
+    <button id="cancel" class="plain" hidden>Cancel</button>
 
-<section id="usage" hidden>
-<div class="card">
-<div class="eyebrow">Your usage now</div>
-<div id="limits"></div>
-</div>
-<button id="refresh" class="quiet">Refresh</button>
-</section>
-<p id="status" role="status" aria-live="polite">Connecting…</p>
-<details id="account" hidden><summary>Account</summary>
-<select id="organization" aria-label="Organization"></select>
-<details id="replaceKey"><summary>Paste a new sessionKey</summary>
-<textarea id="newSessionKey" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="sk-ant-…" aria-label="New sessionKey"></textarea>
-<button id="replace" class="primary">Save new sessionKey</button>
-</details>
-<button id="disconnect" class="quiet">Disconnect Claude</button>
-</details>
-<p style="margin-top:24px;font-size:13px;opacity:.7"><em>This plugin uses an unofficial API to read your usage directly from claude.ai. Based on Core Devices' <a href="https://github.com/coredevices/pebble-apps/tree/main/claude" target="_blank" rel="noopener">Claude plugin</a>.</em></p>
+    <div class="note">
+      <strong>Your sessionKey is a key to your whole Claude account.</strong> Anyone who has it can use your account. Claude Usage keeps it encrypted on this phone and only sends it to claude.ai, to read your usage. Never paste it anywhere else, and don't share screenshots of it.
+    </div>
+  </section>
+
+  <!-- Shown when connected. -->
+  <section id="connected" hidden>
+    <div id="orgBox" hidden>
+      <h2>Organization</h2>
+      <p class="muted">Pick the one that holds your Claude plan. If you see no usage, try the other one.</p>
+      <select id="org"></select>
+    </div>
+
+    <h2>Your usage now</h2>
+    <div id="limits"><p class="muted">…</p></div>
+    <button id="refresh" class="plain">Refresh</button>
+
+    <h2>Your sessionKey</h2>
+    <div id="expiryNote" class="note"></div>
+    <button id="replace">Paste a new sessionKey</button>
+    <button id="forget" class="plain">Remove the key from this phone</button>
+  </section>
+
+  <p id="msg" role="status"></p>
+
+  <h2>Good to know</h2>
+  <ul>
+    <li><strong>The key expires.</strong> claude.ai's sessionKey lasts about four weeks. When it expires, or when you sign out of claude.ai in that browser, your watch stops getting usage. Then repeat the steps above and paste a new key.</li>
+    <li><strong>It can break.</strong> Claude Usage reads the same private claude.ai page your browser uses for Settings → Usage. There's no official API for it, so a change at claude.ai can stop it working until the plugin is updated.</li>
+    <li>Unofficial: not made by or affiliated with Anthropic.</li>
+  </ul>
+
+  <p class="muted">Thanks to Pebble and Core Devices for the inspiration: their Claude plugin showed the way. Source code: <a id="source" href="https://github.com/Moaske/PebblePLG-ClaudeUsage">github.com/Moaske/PebblePLG-ClaudeUsage</a>.</p>
+
 <script>
-// Settings pages can only load the plugin's own domains; links to anywhere else open in the browser.
-document.addEventListener('click', function (event) {
-  var link = event.target.closest && event.target.closest('a[target="_blank"]');
-  if (!link || !link.href || typeof Pebble.openUrl !== 'function') return;
-  event.preventDefault();
-  Pebble.openUrl(link.href).catch(function () {});
+var state = { connected: false };
+var usage = null;
+var replacing = false;
+var DAY = 24 * 60 * 60 * 1000;
+
+function $(id) { return document.getElementById(id); }
+function say(text) { $('msg').textContent = text || ''; }
+
+function ask(message) {
+  return Pebble.sendMessage('plugin', message).then(function (answer) {
+    if (answer && answer.error) throw new Error(answer.error);
+    return answer;
+  });
+}
+
+function busy(on) {
+  Array.prototype.forEach.call(document.querySelectorAll('button, select, input, textarea'), function (el) { el.disabled = on; });
+}
+
+// Runs one settings action, with the controls locked and any error shown.
+function act(fn) {
+  busy(true);
+  return Promise.resolve().then(fn).catch(function (e) { say(e.message || 'Something went wrong.'); })
+    .then(function () { busy(false); show(); });
+}
+
+function dateText(ms) {
+  return new Date(ms).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'long', year: 'numeric' });
+}
+
+function resetText(sec) {
+  if (!sec) return '';
+  var d = new Date(sec * 1000);
+  var today = d.toDateString() === new Date().toDateString();
+  return 'resets ' + (today ? 'today' : d.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })) +
+    ' ' + d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+}
+
+function expiryText() {
+  var note = $('expiryNote');
+  note.className = 'note';
+  if (!state.expiresMs) {
+    note.textContent = 'Expiry date unknown. It is usually about four weeks after you signed in. When usage stops coming in, paste a new key. Tip: paste the key again together with its Expires date to get a reminder here.';
+    return;
+  }
+  var days = Math.ceil((state.expiresMs - Date.now()) / DAY);
+  if (days <= 0) {
+    note.className = 'note bad';
+    note.textContent = 'Your key expired on ' + dateText(state.expiresMs) + '. Sign in at claude.ai again, then paste the new key.';
+  } else if (days <= 3) {
+    note.className = 'note bad';
+    note.textContent = 'Your key expires on ' + dateText(state.expiresMs) + ', in ' + days + (days === 1 ? ' day' : ' days') + '. After that, sign in at claude.ai again and paste the new key.';
+  } else {
+    note.textContent = 'Your key expires on ' + dateText(state.expiresMs) + ' (in ' + days + ' days). After that, sign in at claude.ai again and paste the new key.';
+  }
+}
+
+function limitRow(label, item) {
+  var row = document.createElement('div'), top = document.createElement('div'), name = document.createElement('span'),
+      value = document.createElement('span'), when = document.createElement('div'), bar = document.createElement('div'), fill = document.createElement('span');
+  row.className = 'limit'; top.className = 'top'; when.className = 'muted'; bar.className = 'bar';
+  name.textContent = label;
+  value.textContent = Math.round(item.percent) + '%';
+  when.textContent = resetText(item.resets);
+  fill.style.width = Math.min(100, item.percent) + '%';
+  top.appendChild(name); top.appendChild(value); bar.appendChild(fill);
+  row.appendChild(top); row.appendChild(when); row.appendChild(bar);
+  return row;
+}
+
+function show() {
+  var needsOrg = state.connected && !state.organization;
+  $('keyForm').hidden = state.connected && !replacing;
+  $('cancel').hidden = !state.connected;
+  $('connected').hidden = !state.connected || replacing;
+  if (!state.connected) return;
+
+  var orgs = state.organizations || [];
+  $('orgBox').hidden = orgs.length < 2;
+  var select = $('org');
+  select.innerHTML = '';
+  if (needsOrg) select.appendChild(new Option('Choose…', ''));
+  orgs.forEach(function (o) { select.appendChild(new Option(o.name, o.id)); });
+  select.value = state.organization || '';
+
+  var box = $('limits');
+  box.innerHTML = '';
+  if (needsOrg) {
+    box.innerHTML = '<p class="muted">Choose your organization first.</p>';
+  } else if (!usage) {
+    box.innerHTML = '<p class="muted">…</p>';
+  } else if (!usage.session && !usage.weekly) {
+    box.innerHTML = '<p class="muted">No plan limits found for this organization.' + (orgs.length > 1 ? ' Try the other one.' : '') + '</p>';
+  } else {
+    if (usage.session) box.appendChild(limitRow('Current session (5 hours)', usage.session));
+    if (usage.weekly) box.appendChild(limitRow('Weekly limit', usage.weekly));
+  }
+  expiryText();
+}
+
+function loadUsage() {
+  if (!state.connected || !state.organization) return Promise.resolve();
+  usage = null;
+  say('Loading usage…');
+  return ask({ type: 'usage' }).then(function (answer) { usage = answer.usage; say(''); },
+    function (e) { usage = {}; throw e; });
+}
+
+// Fill the date field when a whole cookie row (with its Expires date) is pasted.
+$('paste').addEventListener('input', function () {
+  var found = $('paste').value.match(/\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z/);
+  if (found) $('expiry').value = found[0].slice(0, 10);
 });
 
-const $ = id => document.getElementById(id);
-const NAMES = { session: 'Current session (5 hours)', weekly: 'Weekly limit' };
-let busy = false, state = {configured:false}, usage = null;
-const say = text => { $('status').textContent = text; };
-async function send(message) {
-  const result = await Pebble.sendMessage('plugin', message);
-  if (result.error) throw new Error(result.error);
-  return result;
-}
-function when(sec) {
-  if (!sec) return '';
-  const d = new Date(sec * 1000), sameDay = d.toDateString() === new Date().toDateString();
-  return 'Resets ' + (sameDay ? 'today ' : d.toLocaleDateString(undefined, {weekday:'short', day:'numeric', month:'short'}) + ' ') +
-    d.toLocaleTimeString(undefined, {hour:'2-digit', minute:'2-digit'});
-}
-function render(next) {
-  if (next) state = next;
-  const orgless = state.configured && !state.organization;
-  $('signedOut').hidden = state.configured;
-  $('pickOrg').hidden = !orgless;
-  $('usage').hidden = !state.configured || orgless;
-  $('account').hidden = !state.configured || orgless;
-  if (!state.configured) return;
-  $('orgChoices').replaceChildren(...state.organizations.map(org => {
-    const l = document.createElement('label'), r = document.createElement('input');
-    r.type = 'radio'; r.name = 'org'; r.value = org.id; l.append(r, org.name); return l;
-  }));
-  $('organization').replaceChildren(...state.organizations.map(o => new Option(o.name, o.id)));
-  $('organization').value = state.organization || '';
-  const names = usage ? Object.keys(NAMES).filter(n => usage[n]) : [];
-  $('limits').replaceChildren(...(names.length ? names.map(n => {
-    const box = document.createElement('div'), row = document.createElement('div'), label = document.createElement('span'),
-      value = document.createElement('span'), resets = document.createElement('div'), bar = document.createElement('div'), fill = document.createElement('span');
-    box.className = 'limit'; row.className = 'row'; resets.className = 'resets'; bar.className = 'bar';
-    label.textContent = NAMES[n]; value.textContent = usage[n].text; resets.textContent = when(usage[n].resets);
-    fill.style.width = Math.min(100, parseFloat(usage[n].text) || 0) + '%';
-    row.append(label, value); bar.append(fill); box.append(row, resets, bar); return box;
-  }) : [Object.assign(document.createElement('p'), {className:'hint', textContent: usage ? 'No plan limits found for this organization. Try the other one under Account.' : '…'})]));
-}
-async function run(fn) {
-  if (busy) return;
-  busy = true;
-  document.querySelectorAll('button,select,input').forEach(el => { el.disabled = true; });
-  try { await fn(); } catch (e) { say(e.message || 'Could not connect to Claude.'); }
-  finally { busy = false; document.querySelectorAll('button,select,input').forEach(el => { el.disabled = false; }); render(); }
-}
-async function loadUsage() {
-  if (!state.organization) return;
-  say('Loading usage…');
-  try { usage = (await send({type:'usage'})).usage; say(''); }
-  catch (e) { usage = {}; throw e; }
-}
-async function connect(field) {
-  const key = $(field).value.trim();
-  if (!key) throw new Error('Paste your sessionKey first.');
-  say('Checking your sessionKey…');
-  usage = null;
-  render(await send({type:'connect',session_key:key}));
-  $(field).value = '';
-  say(''); await loadUsage();
-}
-$('connect').onclick = () => run(() => connect('sessionKey'));
-$('replace').onclick = () => run(async () => { await connect('newSessionKey'); $('replaceKey').open = false; say('Saved.'); });
-async function chooseOrg(id) {
-  usage = null;
-  render(await send({type:'organization',id})); await loadUsage();
-}
-$('orgContinue').onclick = () => run(async () => {
-  const picked = document.querySelector('input[name=org]:checked');
-  if (!picked) throw new Error('Choose an organization.');
-  await chooseOrg(picked.value);
-});
-$('organization').onchange = () => run(() => chooseOrg($('organization').value));
-$('refresh').onclick = () => run(loadUsage);
-$('orgDisconnect').onclick = $('disconnect').onclick = () => run(async () => {
-  usage = null; render(await send({type:'disconnect'})); say('Disconnected.');
-});
-function showBlocked({ host, sure }) {
-  const banner = $('blocked'), title = document.createElement('strong');
-  title.textContent = "Claude Usage doesn't have permission to connect to " + host + '.';
-  banner.replaceChildren(title, 'Go back to Claude Usage\'s page and turn on "Connect to ' + host + '" under Permissions.' + (sure ? '' : " If it's already on, check your internet connection."));
-  banner.hidden = false;
-}
-Pebble.addEventListener('ready', event => {
-  if (event.target !== 'plugin') return;
-  Pebble.sendMessage('plugin', {type:'reach'}).then(r => { if (r && r.blocked) showBlocked(r.blocked); }).catch(() => {});
-  run(async () => { render(await send({type:'status'})); say(''); await loadUsage(); });
+$('save').onclick = function () {
+  act(function () {
+    var text = $('paste').value.trim();
+    if (!text) throw new Error('Paste your sessionKey first.');
+    var day = $('expiry').value;
+    say('Checking your sessionKey…');
+    return ask({ type: 'save_key', text: text, expiresMs: day ? Date.parse(day + 'T12:00:00') : null }).then(function (answer) {
+      state = answer; replacing = false;
+      $('paste').value = ''; $('expiry').value = '';
+      say('Connected.');
+      return loadUsage();
+    });
+  });
+};
+
+$('cancel').onclick = function () { replacing = false; $('paste').value = ''; say(''); show(); };
+$('replace').onclick = function () { replacing = true; say(''); show(); };
+$('refresh').onclick = function () { act(loadUsage); };
+
+$('org').onchange = function () {
+  var id = $('org').value;
+  if (!id) return;
+  act(function () {
+    return ask({ type: 'set_org', id: id }).then(function (answer) { state = answer; return loadUsage(); });
+  });
+};
+
+$('forget').onclick = function () {
+  act(function () {
+    return ask({ type: 'forget' }).then(function (answer) { state = answer; usage = null; say('The key is removed from this phone.'); });
+  });
+};
+
+// Links open in the phone's browser instead of inside the settings page.
+$('source').onclick = function (event) {
+  if (typeof Pebble.openUrl !== 'function') return;
+  event.preventDefault();
+  Pebble.openUrl(this.href).catch(function () {});
+};
+
+Pebble.addEventListener('ready', function (event) {
+  if (event && event.target && event.target !== 'plugin') return;
+  act(function () {
+    return ask({ type: 'status' }).then(function (answer) { state = answer; return loadUsage(); });
+  });
 });
 </script>
 </body>
