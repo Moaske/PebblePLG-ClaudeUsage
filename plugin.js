@@ -1,232 +1,246 @@
-'use strict';
-// Claude Usage — your Claude plan usage (5-hour session and weekly limit) for watchfaces.
+// Claude Usage — your Claude plan usage for watchfaces: the 5-hour session limit and the weekly
+// limit, each as a percentage with its reset time, as shown on claude.ai under Settings > Usage.
 //
-// Based on Core Devices' Claude plugin (github.com/coredevices/pebble-apps/tree/main/claude):
-// the organization choice and request handling come from there; messaging is removed.
-// The Pebble app only allows web sign-in for Core Devices' own plugins, so you paste your
-// claude.ai sessionKey cookie in the settings page instead.
-//
-// Uses claude.ai's private, cookie-authenticated web API (the same one Settings > Usage uses),
-// not the Anthropic API. It can change without notice.
+// claude.ai has no public API for this, so the plugin reads the same private endpoint the
+// Settings > Usage page uses, signed in with the sessionKey cookie the user pastes in settings.
+// It only ever sends GET requests, and only to claude.ai. The endpoint can change without notice.
 //
 // One source:
 //   claude/usage  session, session_resets, session_severity,
-//                 weekly,  weekly_resets,  weekly_severity
-//                 (percentages 0-100, reset times as timestamps, severity as text, e.g. "normal")
+//                 weekly,  weekly_resets,  weekly_severity,
+//                 key_expires (when the pasted sessionKey runs out, if known)
+//
+// Thanks to Core Devices / Pebble for the inspiration.
 
-var KEY = 'claude-usage.connection.v1';
-var BLOCKED_KEY = 'claude-usage.blocked.v1';
-var ORIGIN = 'https://claude.ai';
-var UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+var STORE_KEY = 'claude-usage.connection.v1';
+var CLAUDE = 'https://claude.ai';
 var USAGE_TTL_MS = 5 * 60 * 1000;
-// Limit kinds served, by the name they get as properties. Other kinds (other plans) are ignored.
-var USAGE_KINDS = { session: 'session', weekly_all: 'weekly' };
+var UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-function PluginError(code, message) {
+// Which limits from claude.ai's list are served, and under which property name.
+var LIMITS = { session: 'session', weekly_all: 'weekly' };
+
+// ---------------------------------------------------------------- errors
+
+function fail(code, message) {
   var error = new Error(message);
   error.code = code;
   return error;
 }
-function invalid(message) { return PluginError('INVALID_ARGS', message); }
-function unavailable() {
-  return PluginError('PLUGIN_UNAVAILABLE', 'Claude returned an unexpected response. Open claude.ai to check your sign-in.');
+
+var NO_KEY = 'No sessionKey yet. Open Claude Usage settings and paste one.';
+var KEY_EXPIRED = 'Your sessionKey has expired or was signed out. Open Claude Usage settings and paste a new one.';
+
+// What a claude.ai answer means for the user, by HTTP status.
+var HTTP_ERRORS = {
+  401: ['AUTH_REQUIRED', KEY_EXPIRED],
+  403: ['PERMISSION_DENIED', 'claude.ai refused the request. Check that you are signed in there and still in this organization.'],
+  404: ['NOT_FOUND', 'claude.ai has no usage for this organization. Choose another organization in settings.'],
+  429: ['RATE_LIMITED', 'claude.ai is busy. Usage will be tried again in a few minutes.']
+};
+
+// ---------------------------------------------------------------- the pasted key
+
+/**
+ * Finds the sessionKey (and its expiry date, when present) in whatever was pasted: the bare value,
+ * "sessionKey=…", or a whole cookie row copied from the browser's developer tools.
+ */
+function readPaste(text) {
+  text = String(text || '');
+  var key = text.match(/sk-ant-[A-Za-z0-9_-]{20,}/);
+  if (!key) {
+    // Not a key in the usual sk-ant- form: accept a single cookie value without spaces.
+    var bare = text.trim().replace(/^sessionKey\s*=\s*/i, '').replace(/^["']+|["';]+$/g, '');
+    key = /^[A-Za-z0-9_\-.~%+/=]{20,4096}$/.test(bare) ? [bare] : null;
+  }
+  var expiry = text.match(/\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z/);
+  return {
+    key: key ? key[0] : null,
+    expiresMs: expiry ? Date.parse(expiry[0]) : null
+  };
 }
-// Accepts the bare value, or "sessionKey=…" as copied from a cookie header, with stray quotes or spaces.
-function cleanCookie(value) {
-  if (typeof value !== 'string') return value;
-  return value.trim().replace(/^sessionKey\s*=\s*/i, '').replace(/^["']|["']$/g, '').replace(/;.*$/, '').trim();
+
+// ---------------------------------------------------------------- stored account
+
+async function readAccount() {
+  var raw = await Pebble.secureStorage.getItem(STORE_KEY);
+  if (!raw) return null;
+  try { return JSON.parse(raw); } catch (e) { return null; }
 }
-function validCookie(value) {
-  return typeof value === 'string' && value.length > 0 && value.length <= 16384 && !/[\s;\x00-\x1f\x7f]/.test(value);
+
+function writeAccount(account) {
+  return Pebble.secureStorage.setItem(STORE_KEY, JSON.stringify(account));
 }
-function isoToSec(value) {
-  var ms = typeof value === 'string' ? Date.parse(value) : NaN;
+
+async function needAccount() {
+  var account = await readAccount();
+  if (!account || !account.cookie) throw fail('AUTH_REQUIRED', NO_KEY);
+  if (!UUID_RE.test(account.org)) throw fail('INVALID_ARGS', 'Choose your organization in Claude Usage settings.');
+  return account;
+}
+
+/** What the settings page gets to see: never the key itself. */
+function describe(account) {
+  if (!account || !account.cookie) return { connected: false };
+  return {
+    connected: true,
+    organizations: account.organizations || [],
+    organization: account.org || null,
+    expiresMs: account.expiresMs || null
+  };
+}
+
+// ---------------------------------------------------------------- claude.ai
+
+async function claudeGet(cookie, org, path) {
+  var headers = { Accept: 'application/json', Cookie: 'sessionKey=' + cookie };
+  if (org) headers.Cookie += '; lastActiveOrg=' + org;
+  var response;
+  try {
+    response = await fetch(CLAUDE + path, { method: 'GET', headers: headers });
+  } catch (e) {
+    throw fail('PLUGIN_UNAVAILABLE', 'Could not reach claude.ai. Check your internet connection, and that ' +
+      '"Connect to claude.ai" is allowed under Claude Usage\'s permissions in the Pebble app.');
+  }
+  if (response.status < 200 || response.status >= 300) {
+    // The path holds the organization id, so only the status is logged.
+    console.log('claude.ai answered HTTP ' + response.status);
+    var known = HTTP_ERRORS[response.status];
+    throw known ? fail(known[0], known[1]) : fail('PLUGIN_UNAVAILABLE', 'claude.ai answered with an error (HTTP ' + response.status + ').');
+  }
+  try {
+    return await response.json();
+  } catch (e) {
+    throw fail('PLUGIN_UNAVAILABLE', 'claude.ai sent something unexpected. Its usage page may have changed.');
+  }
+}
+
+async function organizations(cookie) {
+  var list = await claudeGet(cookie, null, '/api/organizations');
+  var found = (Array.isArray(list) ? list : []).filter(function (o) {
+    return o && UUID_RE.test(o.uuid);
+  }).map(function (o) {
+    return { id: o.uuid, name: typeof o.name === 'string' && o.name ? o.name : 'Organization' };
+  });
+  if (!found.length) throw fail('PLUGIN_UNAVAILABLE', 'No organizations found for this sessionKey.');
+  return found;
+}
+
+// ---------------------------------------------------------------- usage
+
+/**
+ * claude.ai's usage answer has a list of limits ({kind, percent, severity, resets_at}); older
+ * answers only have five_hour / seven_day blocks ({utilization, resets_at}). Seen November 2026.
+ */
+function limitsFrom(answer) {
+  if (Array.isArray(answer.limits) && answer.limits.length) return answer.limits;
+  var list = [];
+  if (answer.five_hour) list.push({ kind: 'session', percent: answer.five_hour.utilization, resets_at: answer.five_hour.resets_at });
+  if (answer.seven_day) list.push({ kind: 'weekly_all', percent: answer.seven_day.utilization, resets_at: answer.seven_day.resets_at });
+  return list;
+}
+
+function toSec(iso) {
+  var ms = typeof iso === 'string' ? Date.parse(iso) : NaN;
   return isNaN(ms) ? null : Math.round(ms / 1000);
 }
 
-// ---------------------------------------------------------------- permission check
-
-function permissions() { return (typeof Pebble !== 'undefined' && Pebble.permissions) || null; }
-// { host, sure }: claude.ai not allowed (sure) or not reachable (not sure), or null when fine.
-async function blockedHost(request) {
-  var query = permissions();
-  if (query) {
-    return await query.query('Internet/claude.ai') !== 'granted' ? { host: 'claude.ai', sure: true } : null;
-  }
-  try { await request(ORIGIN + '/'); return null; } catch (_) { return { host: 'claude.ai', sure: false }; }
-}
-async function checkReach(storage, request) {
-  var blocked = await blockedHost(request);
-  try {
-    if (blocked) storage.setItem(BLOCKED_KEY, JSON.stringify(blocked));
-    else storage.removeItem(BLOCKED_KEY);
-  } catch (_) {}
-  return blocked;
-}
-function lastBlocked(storage) {
-  try { return JSON.parse(storage.getItem(BLOCKED_KEY)) || null; } catch (_) { return null; }
-}
-function blockedMessage(blocked) {
-  return 'Claude Usage doesn\'t have permission to connect to ' + blocked.host + '. Turn on "Connect to ' +
-    blocked.host + '" in Claude Usage\'s Permissions' + (blocked.sure ? '.' : ', or check your internet connection.');
+async function usageProperties(account) {
+  var answer = await claudeGet(account.cookie, account.org, '/api/organizations/' + account.org + '/usage?via=plan');
+  if (!answer || typeof answer !== 'object') throw fail('PLUGIN_UNAVAILABLE', 'claude.ai sent no usage.');
+  var p = {};
+  limitsFrom(answer).forEach(function (limit) {
+    var name = limit && LIMITS[limit.kind];
+    if (!name || p[name] || typeof limit.percent !== 'number' || isNaN(limit.percent)) return;
+    var percent = Math.min(100, Math.max(0, limit.percent));
+    p[name] = {
+      numericValue: { value: percent, unit: '%', min: 0, max: 100 },
+      shortText: { text: Math.round(percent) + '%' }
+    };
+    var resets = toSec(limit.resets_at);
+    if (resets !== null) p[name + '_resets'] = { timestamp: { value: resets } };
+    if (typeof limit.severity === 'string' && limit.severity) p[name + '_severity'] = { shortText: { text: limit.severity } };
+  });
+  if (account.expiresMs) p.key_expires = { timestamp: { value: Math.round(account.expiresMs / 1000) } };
+  return p;
 }
 
-// ---------------------------------------------------------------- service
+// ---------------------------------------------------------------- settings page
 
-function createService(storage, fetch, now) {
-  async function load() {
-    var raw = await storage.getItem(KEY);
-    return raw ? JSON.parse(raw) : null;
-  }
-  function save(state) { return storage.setItem(KEY, JSON.stringify(state)); }
-  async function required() {
-    var state = await load();
-    if (!state) throw PluginError('AUTH_REQUIRED', 'Paste your claude.ai sessionKey in Claude Usage settings.');
-    if (!UUID.test(state.org)) throw invalid('Choose an organization in Claude Usage settings.');
-    return state;
-  }
-  function status(state) {
-    return state ? { configured: true, organizations: state.organizations, organization: state.org || null } : { configured: false };
+async function handleSettings(message) {
+  var type = message && message.type;
+  var account = await readAccount();
+
+  if (type === 'status') return describe(account);
+
+  if (type === 'save_key') {
+    var pasted = readPaste(message.text);
+    if (!pasted.key) throw fail('INVALID_ARGS', 'No sessionKey found in what you pasted. Copy the Value of the sessionKey cookie (it starts with sk-ant-).');
+    var orgs = await organizations(pasted.key);
+    // A new key for the same account keeps the chosen organization.
+    var org = account && orgs.some(function (o) { return o.id === account.org; }) ? account.org : null;
+    if (!org && orgs.length === 1) org = orgs[0].id;
+    var expires = pasted.expiresMs || (typeof message.expiresMs === 'number' ? message.expiresMs : null);
+    account = { cookie: pasted.key, organizations: orgs, org: org, expiresMs: expires };
+    await writeAccount(account);
+    return describe(account);
   }
 
-  async function json(state, path) {
-    var headers = { Cookie: 'sessionKey=' + state.cookie, Accept: 'application/json', Origin: ORIGIN, Referer: ORIGIN + '/' };
-    if (state.org) headers.Cookie += '; lastActiveOrg=' + state.org;
-    // Organization ids identify the user, so they stay out of the logs.
-    var route = path.split('?')[0].replace(/\/organizations\/[^/]+/g, '/organizations/:id');
-    var response;
-    try {
-      response = await fetch(ORIGIN + path, { method: 'GET', headers: headers });
-    } catch (e) {
-      console.error('Claude GET ' + route + ' failed: ' + String(e).split(path).join(route));
-      var failure = PluginError('PLUGIN_UNAVAILABLE', 'Could not reach Claude. Check your internet connection.');
-      failure.unreachable = true;
-      if (e && e.name === 'NotAllowedError') failure.blocked = { host: 'claude.ai', sure: true };
-      throw failure;
+  if (type === 'set_org') {
+    if (!account || !account.cookie) throw fail('AUTH_REQUIRED', NO_KEY);
+    account.organizations = await organizations(account.cookie);
+    if (!account.organizations.some(function (o) { return o.id === message.id; })) {
+      throw fail('INVALID_ARGS', 'That organization is not in this account.');
     }
-    if (response.status < 200 || response.status >= 300) console.error('Claude GET ' + route + ': HTTP ' + response.status);
-    if (response.status === 401) throw PluginError('AUTH_REQUIRED', 'Your claude.ai sessionKey expired or was signed out. Paste a new one in Claude Usage settings.');
-    if (response.status === 403) throw PluginError('PERMISSION_DENIED', 'Claude blocked this request. Open claude.ai to check your sign-in or organization access.');
-    if (response.status === 429) throw PluginError('RATE_LIMITED', 'Claude is rate limiting requests. Wait before trying again.');
-    if (response.status === 404) throw PluginError('NOT_FOUND', 'Claude has no usage for this organization. Choose another one in settings.');
-    if (response.status < 200 || response.status >= 300) throw PluginError('PLUGIN_UNAVAILABLE', 'Claude rejected the request (HTTP ' + response.status + ').');
-    try { return await response.json(); } catch (_) { throw unavailable(); }
+    account.org = message.id;
+    await writeAccount(account);
+    return describe(account);
   }
 
-  async function organizations(cookie) {
-    var rows = await json({ cookie: cookie }, '/api/organizations');
-    if (!Array.isArray(rows) || rows.length === 0) throw unavailable();
-    return rows.map(function (row) {
-      if (!row || !UUID.test(row.uuid)) throw unavailable();
-      return { id: row.uuid, name: typeof row.name === 'string' ? row.name : row.uuid };
+  if (type === 'set_expiry') {
+    if (!account || !account.cookie) throw fail('AUTH_REQUIRED', NO_KEY);
+    account.expiresMs = typeof message.expiresMs === 'number' && !isNaN(message.expiresMs) ? message.expiresMs : null;
+    await writeAccount(account);
+    return describe(account);
+  }
+
+  if (type === 'usage') {
+    var p = await usageProperties(await needAccount());
+    var out = {};
+    ['session', 'weekly'].forEach(function (name) {
+      if (p[name]) out[name] = { percent: p[name].numericValue.value, resets: p[name + '_resets'] ? p[name + '_resets'].timestamp.value : null };
     });
+    return { usage: out };
   }
 
-  // GET /api/organizations/{org}/usage?via=plan (seen November 27, 2026) returns limits[]
-  // ({kind, percent, severity, resets_at}) plus older five_hour / seven_day blocks
-  // ({utilization, resets_at}), which are used when limits[] is missing.
-  async function usage(state) {
-    var data = await json(state, '/api/organizations/' + state.org + '/usage?via=plan');
-    if (!data || typeof data !== 'object') throw unavailable();
-    var rows = Array.isArray(data.limits) ? data.limits.slice() : [];
-    if (!rows.length) {
-      if (data.five_hour) rows.push({ kind: 'session', percent: data.five_hour.utilization, resets_at: data.five_hour.resets_at });
-      if (data.seven_day) rows.push({ kind: 'weekly_all', percent: data.seven_day.utilization, resets_at: data.seven_day.resets_at });
-    }
-    var properties = {};
-    rows.forEach(function (row) {
-      var name = row && USAGE_KINDS[row.kind];
-      if (!name || properties[name] || typeof row.percent !== 'number' || isNaN(row.percent)) return;
-      var percent = Math.max(0, Math.min(100, row.percent));
-      properties[name] = { numericValue: { value: percent, unit: '%', min: 0, max: 100 },
-        shortText: { text: Math.round(percent) + '%' } };
-      var resets = isoToSec(row.resets_at);
-      if (resets !== null) properties[name + '_resets'] = { timestamp: { value: resets } };
-      if (typeof row.severity === 'string' && row.severity) {
-        properties[name + '_severity'] = { shortText: { text: row.severity } };
-      }
-    });
-    return { validUntilMs: now() + USAGE_TTL_MS, instances: [{ instanceId: 'claude', properties: properties }] };
+  if (type === 'forget') {
+    await Pebble.secureStorage.removeItem(STORE_KEY);
+    return describe(null);
   }
 
-  // Short summary for the settings page, e.g. { session: '2%', weekly: '8%' }.
-  function summary(result) {
-    var p = result.instances[0].properties, out = {};
-    Object.keys(USAGE_KINDS).forEach(function (kind) {
-      var name = USAGE_KINDS[kind];
-      if (p[name]) out[name] = { text: p[name].shortText.text, resets: p[name + '_resets'] ? p[name + '_resets'].timestamp.value : null };
-    });
-    return out;
-  }
-
-  async function config(message) {
-    switch (message && message.type) {
-      case 'status': return status(await load());
-      case 'connect': {
-        var cookie = cleanCookie(message.session_key);
-        if (!validCookie(cookie)) throw invalid('That doesn\'t look like a sessionKey. Copy the whole Value of the sessionKey cookie.');
-        var orgs = await organizations(cookie);
-        // Keep the chosen organization when a new sessionKey for the same account still has it.
-        var previous = await load();
-        var keep = previous && orgs.some(function (org) { return org.id === previous.org; }) ? previous.org : null;
-        var state = { cookie: cookie, organizations: orgs, org: keep || (orgs.length === 1 ? orgs[0].id : null) };
-        await save(state);
-        return status(state);
-      }
-      case 'organization': {
-        var current = await load();
-        if (!current) throw PluginError('AUTH_REQUIRED', 'Paste your sessionKey first.');
-        var list = await organizations(current.cookie);
-        if (!list.some(function (org) { return org.id === message.id; })) throw invalid('Choose one of your Claude organizations.');
-        current.org = message.id;
-        current.organizations = list;
-        await save(current);
-        return status(current);
-      }
-      case 'usage': return { usage: summary(await usage(await required())) };
-      case 'disconnect': await storage.removeItem(KEY); return status(null);
-      default: throw invalid('Unknown settings request.');
-    }
-  }
-
-  async function source(request) {
-    if (!request || request.category !== 'claude' || request.item !== 'usage') {
-      throw invalid('Claude Usage has no source ' + (request && request.category) + '/' + (request && request.item) + '.');
-    }
-    return usage(await required());
-  }
-
-  return { config: config, source: source };
+  throw fail('INVALID_ARGS', 'Unknown settings request.');
 }
 
-// ---------------------------------------------------------------- handlers
-
-function safeError(error) {
-  console.error('Claude Usage request failed: ' + (error && error.code ? error.code + ': ' + error.message : error && error.name || error));
-  return error && error.code ? { code: error.code, message: error.message } :
-    { code: 'PLUGIN_UNAVAILABLE', message: 'Claude Usage request failed.' };
-}
-function withBlockedHost(error, safe) {
-  if (!error || !error.unreachable) return safe;
-  var blocked = error.blocked || null;
-  try {
-    if (!blocked) blocked = lastBlocked(localStorage);
-    checkReach(localStorage, fetch).catch(function () {});
-  } catch (_) {}
-  return blocked ? { code: safe.code, message: blockedMessage(blocked) } : safe;
-}
-
-var service = createService(Pebble.secureStorage, fetch, Date.now);
-Pebble.registerSourceHandler(function (request, response) {
-  service.source(request).then(response.data, function (error) {
-    var e = withBlockedHost(error, safeError(error)); response.error(e.code, e.message);
+Pebble.registerConfigHandler(function (message, reply) {
+  handleSettings(message).then(reply, function (e) {
+    console.log('Settings: ' + (e.code || 'error') + ': ' + e.message);
+    reply({ error: e.message || 'Something went wrong.' });
   });
 });
-Pebble.registerConfigHandler(function (message, respond) {
-  if (message && message.type === 'reach') {
-    Promise.resolve().then(function () { return checkReach(localStorage, fetch); })
-      .catch(function () { return null; }).then(function (blocked) { respond({ blocked: blocked }); });
+
+// ---------------------------------------------------------------- source
+
+Pebble.registerSourceHandler(async function (request, respond) {
+  var key = request.category + '/' + request.item;
+  if (key !== 'claude/usage') {
+    respond.error('INVALID_ARGS', 'Claude Usage has no source ' + key);
     return;
   }
-  service.config(message).then(respond, function (error) { respond({ error: safeError(error).message }); });
+  try {
+    var properties = await usageProperties(await needAccount());
+    respond.data({ validUntilMs: Date.now() + USAGE_TTL_MS, instances: [{ instanceId: 'claude', properties: properties }] });
+  } catch (e) {
+    console.log('Usage: ' + (e.code || 'error') + ': ' + e.message);
+    respond.error(e.code || 'PLUGIN_UNAVAILABLE', e.message || 'Could not read usage.');
+  }
 });
